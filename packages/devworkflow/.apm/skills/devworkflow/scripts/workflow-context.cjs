@@ -113,7 +113,7 @@ function listKnowledge(def, wfDir, { phase, step } = {}) {
 
 /** 実ファイルの先頭見出し。最初の `#` 行（コードフェンス内は除く）。無ければ先頭の非空行の先頭 80 文字。 */
 function readHeading(absFile) {
-  const lines = fs.readFileSync(absFile, 'utf8').replace(/^﻿/, '').split(/\r?\n/);
+  const lines = fs.readFileSync(absFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
   let fence = false;
   let firstNonEmpty = null;
   for (const raw of lines) {
