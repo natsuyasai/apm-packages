@@ -1,0 +1,14 @@
+name: devworkflow
+version: 1.0.0
+description: YAML で定義した多フェーズ開発フローを、ゲート検証付きで AI エージェントに実行させるスキル
+author: natsuyasai
+# Which agent platforms to deploy to (uncomment to pin):
+# targets:
+#   - copilot
+#   - claude
+
+dependencies:
+  apm: []
+  mcp: []
+includes: auto
+scripts: {}

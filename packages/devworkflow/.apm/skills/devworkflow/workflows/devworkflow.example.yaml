@@ -1,0 +1,126 @@
+# 全タグを網羅した記法例（この記法例そのものは workflow として実行できない。知識パスは例示）。
+#   確認: node scripts/validate-workflow.cjs --file workflows/devworkflow.example.yaml --no-paths
+#   構造定義: workflows/schema/devworkflow.schema.json
+version: 1 # スキーマバージョン。現状 1 のみ（必須）
+name: example # ワークフロー名。ディレクトリ名・状態ファイルの workflow と一致させる（必須）
+description: 全タグの記法例 # 任意
+
+initial_phase: analyze # 開始フェーズ名（必須）
+
+cross_cutting: # 全フェーズ共通の横断ルール・全体制御の知識（任意）
+  spec_root: specs # 成果物・状態ファイルのルート。優先順: ここ > config の specRoot > 既定 specs
+  knowledge:
+    sequence: # 段(stage)の配列。記載順＝読込順。段は文字列 1 件、または文字列の配列
+      - knowledge/common/overview.md # ...md   = ファイル 1 件
+      - knowledge/common/rules/ # .../    = 直下の md のみ
+      - [knowledge/common/glossary.md, knowledge/common/appendix/**] # .../** = 配下の md を再帰全件
+  clean_state: # セッション（ワークフロー）完了時の clean state。finish が実行して合格を要求する（任意だが推奨）
+    checks: # ハーネスが実行する検証コマンド
+      - name: build
+        dimension: build # build | tests | startup | other（分類。build/tests/startup が揃っているか validate が確認する）
+        level: static # static → behavior → system の順に実行。下位が失敗したら上位は実行しない（既定 behavior）
+        run: make build # シェルコマンド。projectRoot で実行。exit 0 で合格。<...> のプレースホルダーが残っていると実行を拒否する
+        timeout_sec: 600 # 任意（既定 300）
+        fix: ビルドエラーを直す # 失敗時に表示する対処ヒント（何をどう直すか）
+      - { name: tests, dimension: tests, level: behavior, run: make test }
+      - { name: startup, dimension: startup, level: system, run: make smoke }
+    forbid: # 禁止パターン走査（デバッグコード・取り残しの機械検出）
+      - name: debug-leftovers
+        pattern: "(debugger|FIXME)" # 行に一致したら違反（正規表現）
+        paths: [src] # 走査対象（projectRoot 相対）。存在しないパスは違反扱い
+        ext: [".ts", ".js"] # 任意。対象拡張子
+        fix: デバッグコードを削除する
+
+agents: # 論理名 → 委譲先（任意）
+  coder: # default-subagent: ホストツール既定の汎用サブエージェント。agent は任意、model 指定のみで起動
+    mode: default-subagent
+    model: inherit
+  reviewer: # dedicated: 専用エージェントを起動。agent 必須。definition（専用定義のパス）は移植性のため YAML に固定しないのが推奨
+    mode: dedicated
+    agent: code-reviewer
+    definition: .claude/agents/code-reviewer.md
+
+phases: # フェーズ定義の配列（必須）
+  - name: analyze
+    title: 分析
+    description: 現状を調べて方針を決める
+    knowledge: # フェーズの知識（任意）。common の次に読む
+      sequence:
+        - knowledge/analyze/overview.md
+    mode_decision: # 成果物の有無やフラグで「どう進めるか」が変わる場合の宣言（任意）
+      variable: scope_mode # 結果は state.mode_results[scope_mode] に入る
+      default: new
+      rules: # 上から評価し最初に一致した value を採用。when_exists / when_flag のどちらか一方
+        - when_exists: "{feature}/existing-notes.md" # spec_root 相対。{feature} は feature 名に展開
+          value: update
+        - when_flag: legacy_target # state.flags。refresh-mode --set-flag legacy_target で立てる
+          value: legacy
+    rules: # 遷移ルール（任意）。省略時は定義順の次のフェーズ、最後なら COMPLETE
+      - next: build
+    steps: # フェーズ内のステップ（必須）
+      - name: survey # 必須。workflow 内で一意
+        title: 現状調査 # 必須
+        owner: main # 必須。main=メインエージェント自身 / sub=サブエージェントへ委譲
+        uses_skills: [code-search] # 任意。ステップで使うスキル名
+        knowledge: # ステップの知識（任意）。phase の次に読む
+          sequence:
+            - knowledge/analyze/survey.md
+        outputs: # 成果物（任意）
+          - path: "{feature}/survey.md" # 必須。spec_root 相対
+            approval: required # 必須。required=ユーザー承認が必要 / none=不要
+            approval_optional_when: # 任意。特定モードのとき承認検証を省略（実在検証は維持）
+              variable: scope_mode
+              equals: update
+      - name: decide
+        title: 方針決定
+        owner: main
+        gate: # ステップ固有の追加ゲート（任意）
+          requires_steps: [survey] # 着手前に完了している必要がある追加ステップ
+          requires_files: ["{feature}/survey.md"] # 着手前に実在すべきファイル
+          checklist: [選択肢を 2 つ以上比較したか] # AI の自己確認項目（機械検証しない）
+        outputs:
+          - path: "{feature}/decision.md"
+            approval: required
+
+  - name: build
+    title: 実装
+    rules:
+      - next: review
+    steps:
+      - name: implement
+        title: 実装
+        owner: sub
+        delegate: coder # owner: sub では必須。agents の論理名
+        verify: # 完了前にハーネスが実行する検証（任意）。complete には全件合格の証拠（verify コマンド）が必須
+          - name: lint
+            level: static
+            run: make lint
+            fix: 指摘された箇所を直す
+          - name: unit
+            level: behavior
+            run: make test
+        outputs:
+          - path: "{feature}/implementation-notes.md"
+            approval: none
+
+  - name: review
+    title: レビュー
+    rules: # 遷移条件つき。when の variable は mode_decision.variable のいずれか
+      - next: build # 手戻り（後ろから前への遷移）。when が一致するときだけ有効
+        when:
+          variable: scope_mode
+          equals: legacy
+        description: legacy 対象は差し戻し運用
+      - next: COMPLETE # 終端シンボル。COMPLETE=全完了検証 / ABORT=中断の escape hatch
+      - next: ABORT
+    steps:
+      - name: code-review
+        title: コードレビュー
+        owner: main
+        checker: reviewer # 作る人（delegate）とは別の agents 名。complete には checker の pass 判定（review コマンド）が必須
+        loop_limit: # ステップ内反復の上限制御（任意）
+          counter: review_fix # 必須。state.loop_counters のカウンタ名（workflow 内で一意）
+          default_max: 3 # 任意。既定 5。優先順: loop-incr --max > default_max > 既定
+        outputs:
+          - path: "{feature}/review.md"
+            approval: none

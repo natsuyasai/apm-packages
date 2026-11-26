@@ -1,0 +1,192 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "devworkflow.yaml",
+  "description": "ワークフロー定義（機械可読な設計図）。順序・担当・成果物・ゲート項目・遷移条件・知識参照を書く。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "initial_phase", "phases"],
+  "properties": {
+    "version": { "const": 1, "description": "スキーマバージョン。現状 1 のみ" },
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$", "description": "ワークフロー名。状態ファイルの workflow と一致させる。ディレクトリ名とも一致" },
+    "description": { "type": "string" },
+    "initial_phase": { "type": "string", "minLength": 1 },
+    "cross_cutting": { "$ref": "#/definitions/cross_cutting" },
+    "agents": {
+      "type": "object",
+      "description": "論理名 → 委譲先（専用エージェント / 既定サブエージェント）",
+      "additionalProperties": { "$ref": "#/definitions/agent" }
+    },
+    "phases": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/phase" } }
+  },
+  "definitions": {
+    "stage": {
+      "description": "知識の1段。文字列1件、または文字列の配列（段内は記載順に読む）",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      ]
+    },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequence"],
+      "properties": {
+        "sequence": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/stage" } }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "run"],
+      "description": "ハーネスが実行する検証コマンド。AI の「できた気がする」ではなく実行結果を完了の根拠にする",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "level": { "enum": ["static", "behavior", "system"], "description": "static=lint/型 → behavior=テスト・起動 → system=全体フロー。下位が失敗したら上位は実行しない。既定 behavior" },
+        "run": { "type": "string", "minLength": 1, "description": "シェルコマンド。projectRoot で実行。exit 0 で合格" },
+        "timeout_sec": { "type": "integer", "minimum": 1 },
+        "dimension": { "enum": ["build", "tests", "startup", "other"], "description": "clean_state.checks で使う分類（ビルド・テスト・起動経路）" },
+        "fix": { "type": "string", "description": "失敗時に表示する対処ヒント（何をどう直すか。エージェントが自己修正できる書き方）" }
+      }
+    },
+    "forbid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "pattern"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "pattern": { "type": "string", "minLength": 1, "description": "行に一致したら違反とする正規表現（デバッグコード・取り残しの TODO 等）" },
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "走査対象（projectRoot 相対）。既定 ." },
+        "ext": { "type": "array", "items": { "type": "string" }, "description": "対象拡張子（例 [\".ts\", \".js\"]）。省略で全テキスト" },
+        "fix": { "type": "string" }
+      }
+    },
+    "clean_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "セッション終了時の clean state（ビルド・テスト・進捗記録・取り残し・起動経路）。finish が実行して合格を要求する",
+      "properties": {
+        "checks": { "type": "array", "items": { "$ref": "#/definitions/check" } },
+        "forbid": { "type": "array", "items": { "$ref": "#/definitions/forbid" } }
+      }
+    },
+    "cross_cutting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "spec_root": { "type": "string", "minLength": 1, "description": "成果物・状態ファイルのルート（projectRoot 相対）" },
+        "knowledge": { "$ref": "#/definitions/knowledge" },
+        "clean_state": { "$ref": "#/definitions/clean_state" }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["dedicated", "default-subagent"] },
+        "agent": { "type": "string", "minLength": 1, "description": "dedicated では必須" },
+        "model": { "type": "string", "minLength": 1, "description": "default-subagent で指定（任意）" },
+        "definition": { "type": "string", "minLength": 1, "description": "専用定義のパス。移植性を重視するなら YAML に固定しない" }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variable", "equals"],
+      "properties": {
+        "variable": { "type": "string", "minLength": 1 },
+        "equals": { "type": "string" }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["next"],
+      "properties": {
+        "next": { "type": "string", "minLength": 1, "description": "他フェーズ名、または終端 COMPLETE / ABORT" },
+        "when": { "$ref": "#/definitions/condition" },
+        "description": { "type": "string" }
+      }
+    },
+    "mode_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "when_exists": { "type": "string", "minLength": 1, "description": "spec_root 相対。{feature} 展開可。実在すれば一致" },
+        "when_flag": { "type": "string", "minLength": 1, "description": "state.flags の名前。true なら一致" },
+        "value": { "type": "string" }
+      }
+    },
+    "mode_decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["variable", "default", "rules"],
+      "properties": {
+        "variable": { "type": "string", "minLength": 1 },
+        "default": { "type": "string" },
+        "rules": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/mode_rule" } }
+      }
+    },
+    "loop_limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["counter"],
+      "properties": {
+        "counter": { "type": "string", "minLength": 1, "description": "state.loop_counters のカウンタ名" },
+        "default_max": { "type": "integer", "minimum": 1, "description": "任意。既定 5" }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "approval"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "description": "spec_root 相対。{feature} 展開可" },
+        "approval": { "enum": ["required", "none"] },
+        "approval_optional_when": { "$ref": "#/definitions/condition" }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requires_steps": { "type": "array", "items": { "type": "string" }, "description": "このステップの着手前に完了している必要がある追加ステップ" },
+        "requires_files": { "type": "array", "items": { "type": "string" }, "description": "着手前に実在すべきファイル（spec_root 相対）" },
+        "checklist": { "type": "array", "items": { "type": "string" }, "description": "AI が自己確認する項目（機械検証しない・表示のみ）" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "title", "owner"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "owner": { "enum": ["main", "sub"] },
+        "knowledge": { "$ref": "#/definitions/knowledge" },
+        "delegate": { "type": "string", "minLength": 1, "description": "agents の論理名。owner: sub で必須" },
+        "checker": { "type": "string", "minLength": 1, "description": "agents の論理名。作る人と確かめる人を分ける（generator/evaluator 分離）。complete には checker の pass 判定（review コマンド）が必須。delegate と同じ名前は不可" },
+        "verify": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/check" }, "description": "完了前にハーネスが実行する検証。complete には全件合格の証拠（verify コマンド）が必須" },
+        "uses_skills": { "type": "array", "items": { "type": "string" } },
+        "loop_limit": { "$ref": "#/definitions/loop_limit" },
+        "outputs": { "type": "array", "items": { "$ref": "#/definitions/output" } },
+        "gate": { "$ref": "#/definitions/gate" }
+      }
+    },
+    "phase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "steps"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "knowledge": { "$ref": "#/definitions/knowledge" },
+        "rules": { "type": "array", "items": { "$ref": "#/definitions/rule" } },
+        "mode_decision": { "$ref": "#/definitions/mode_decision" },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/step" } }
+      }
+    }
+  }
+}

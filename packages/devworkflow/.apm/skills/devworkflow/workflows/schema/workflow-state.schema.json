@@ -1,0 +1,151 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": ".workflow-state.json",
+  "description": "実行状態ファイル。<spec_root>/<feature>/.workflow-state.json。必ず workflow-state.cjs 経由で更新する（書き込み前にこのスキーマで自己検証）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["workflow", "feature", "mode_results", "flags", "current", "steps", "reads_confirmed", "loop_counters", "history"],
+  "definitions": {
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "passed", "results"],
+      "properties": {
+        "at": { "type": "string" },
+        "passed": { "type": "boolean" },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "ok"],
+            "properties": {
+              "name": { "type": "string" },
+              "level": { "type": "string" },
+              "exit": { "type": ["integer", "null"] },
+              "ok": { "type": "boolean" },
+              "skipped": { "type": "boolean" },
+              "placeholder": { "type": "boolean" },
+              "log": { "type": "string" },
+              "ms": { "type": "integer" },
+              "at": { "type": "string" },
+              "tail": { "type": "string" },
+              "fix": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "workflow": { "type": "string", "minLength": 1 },
+    "feature": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "seq": { "type": "integer", "minimum": 0, "description": "ステップ着手の通し番号（手戻り範囲の判定に使う）" },
+    "terminal": { "enum": [null, "COMPLETE", "ABORT"], "description": "終端到達後にセットされる" },
+    "terminal_reason": { "type": ["string", "null"] },
+    "mode_results": { "type": "object", "additionalProperties": { "type": "string" } },
+    "flags": { "type": "object", "additionalProperties": { "type": "boolean" } },
+    "current": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "step"],
+      "properties": {
+        "phase": { "type": "string" },
+        "step": { "type": ["string", "null"] }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["phase", "name", "status", "gate_checks_passed", "outputs_approved"],
+        "properties": {
+          "phase": { "type": "string" },
+          "name": { "type": "string" },
+          "status": { "enum": ["pending", "in_progress", "completed"] },
+          "gate_checks_passed": { "type": "boolean" },
+          "outputs_approved": { "type": "object", "additionalProperties": { "type": "boolean" } },
+          "agent": { "type": ["string", "null"], "description": "委譲エージェント" },
+          "evidence": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/evidence" }], "description": "verify コマンドの実行結果（ハーネスが実行・記録）" },
+          "review": {
+            "oneOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["verdict", "by", "at"],
+                "properties": {
+                  "verdict": { "enum": ["pass", "fail"] },
+                  "by": { "type": "string" },
+                  "at": { "type": "string" },
+                  "note": { "type": "string" }
+                }
+              }
+            ],
+            "description": "checker の判定（作る人と確かめる人を分ける）"
+          },
+          "started_seq": { "type": ["integer", "null"] },
+          "started_at": { "type": ["string", "null"] },
+          "completed_at": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "reads_confirmed": {
+      "type": "array",
+      "description": "知識読込確認記録。段順検証の材料",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "scope", "stage", "heading", "confirmed_at"],
+        "properties": {
+          "key": { "type": "string" },
+          "scope": { "enum": ["common", "phase", "phase/step"] },
+          "stage": { "type": "integer", "minimum": 1 },
+          "heading": { "type": "string" },
+          "phase": { "type": "string" },
+          "step": { "type": "string" },
+          "confirmed_at": { "type": "string" }
+        }
+      }
+    },
+    "loop_counters": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+    "plan": { "type": "string", "description": "作業計画（自由記述）" },
+    "clean_state": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/evidence" }], "description": "finish 時の clean state 検証結果" },
+    "work_steps": {
+      "type": "array",
+      "description": "機能リスト（作業項目）。振る舞い＋検証コマンド＋状態の三つ組。passing になれるのは work-verify が検証に成功したときだけ。同時に active にできるのは 1 件（WIP=1）",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "verify", "status"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "description": "振る舞いの記述（例: POST /cart/items が 201 を返す）" },
+          "verify": { "type": "string", "description": "完了を判定する検証コマンド（exit 0 で合格）" },
+          "status": { "enum": ["not_started", "active", "blocked", "passing", "dropped"] },
+          "step": { "type": "string", "description": "紐づくワークフローのステップ。complete の前に passing / dropped であることを要求する" },
+          "commit": { "type": "string" },
+          "reason": { "type": "string", "description": "blocked / dropped の理由" },
+          "evidence": { "oneOf": [{ "type": "null" }, { "$ref": "#/definitions/evidence" }] },
+          "updated_at": { "type": "string" }
+        }
+      }
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "action"],
+        "properties": {
+          "at": { "type": "string" },
+          "action": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      }
+    }
+  }
+}

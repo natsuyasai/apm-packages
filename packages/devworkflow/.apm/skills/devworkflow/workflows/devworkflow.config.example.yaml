@@ -1,0 +1,17 @@
+# プロジェクト設定の記法例。プロジェクトルートに devworkflow.config.yaml として置く（任意）。
+# スクリプトは cwd から上位へ遡って最初の devworkflow.config.yaml を自動探索する。
+#   - ワークフローをスキル内蔵の workflows/ ではなく任意の場所に置きたいとき（外部配置時は必須。内蔵のみなら不要）
+#   - spec 出力ルートの既定を変えたいとき
+# 構造定義: workflows/schema/devworkflow-config.schema.json
+
+# ワークフロー群（<名>/devworkflow.yaml と <名>/knowledge/**）の配置先。このファイルのあるディレクトリ相対
+workflowsDir: .devworkflow/workflows
+
+# 成果物・状態ファイル (<specRoot>/<feature>/.workflow-state.json) のルート既定。省略時は specs。
+# ワークフロー定義の cross_cutting.spec_root があればそちらが優先
+specRoot: specs
+
+# 知識 md の肥大化チェックのしきい値（validate-workflow の警告。省略時は 150 / 400）
+lint:
+  maxKnowledgeLines: 150 # 1 ファイルの最大行数
+  maxContextLines: 400 # 1 ステップ着手時に読む知識の合計行数

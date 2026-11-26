@@ -1,0 +1,185 @@
+# 汎用スターター: setup（起動準備）→ spec（要求 → ギャップ分析 → 計画）→ impl（契約 → 実装 → 独立レビュー → 検証）
+# ★ このフォルダ自体は編集・実行禁止（コピー元）。workflows/<新名>/ にコピーして書き換える。
+#   書き換え対象: name / phases・steps の構成 / agents / <...> のプレースホルダー（検証コマンド）/ knowledge/**/*.md の中身
+#   記法の全タグは workflows/devworkflow.example.yaml、作成手順は workflows/authoring-guide.md を参照。
+#   ハーネス設計の根拠は references/harness-principles.md（何のための部品かの対応表）。
+version: 1
+name: _template # コピー後はディレクトリ名と同じ名前に変更する
+description: 汎用の setup → spec → impl 開発フロー（雛形）
+
+initial_phase: setup
+
+cross_cutting:
+  # spec_root: specs    # 成果物・状態ファイルのルート。省略時は config の specRoot、さらに省略で specs
+  knowledge:
+    sequence:
+      - knowledge/common/overview.md
+  # セッション（ワークフロー）完了時の clean state。finish が実行して合格を要求する（ビルド・テスト・起動経路・取り残し）
+  clean_state:
+    checks:
+      - name: build
+        dimension: build
+        level: static
+        run: "<ビルドコマンド>"
+        fix: ビルドエラーを直す。次のセッションが最初にビルドを直す羽目にならないようにする
+      - name: tests
+        dimension: tests
+        level: behavior
+        run: "<テストコマンド>"
+        fix: 失敗したテストを直す（既存テストを壊していないことも含めて完了の条件）
+      - name: startup
+        dimension: startup
+        level: system
+        run: "<標準の起動確認コマンド>"
+        fix: 標準の起動経路が壊れている。次のセッションが手作業なしで始められる状態に戻す
+    forbid:
+      - name: debug-leftovers
+        pattern: "(debugger|FIXME|XXX)"
+        paths: ["<ソースディレクトリ>"]
+        fix: デバッグコード・取り残しのマーカーを削除する（TODO を残すなら作業項目 work-add に移す）
+
+agents:
+  # 論理名 → 委譲先。最初は既定サブエージェントで組み、必要なフェーズだけ専用エージェントへ昇格させる
+  implementer:
+    mode: default-subagent
+  reviewer: # 作る人（implementer）とは別の agents 名にする（generator/evaluator 分離）
+    mode: default-subagent
+
+phases:
+  - name: setup
+    title: 起動準備
+    description: 機能を作る前に、環境が動き・検証が回り・次のセッションが迷わず始められる状態にする
+    knowledge:
+      sequence:
+        - knowledge/setup/overview.md
+    rules:
+      - next: spec
+    steps:
+      - name: readiness
+        title: 起動準備の確認
+        owner: main
+        knowledge:
+          sequence:
+            - knowledge/setup/readiness.md
+        verify:
+          - name: setup
+            level: static
+            run: "<セットアップコマンド>"
+            fix: 依存・ツール・バージョンの問題を直す。環境の自己記述（ロックファイル等）を整える
+          - name: smoke-test
+            level: behavior
+            run: "<テストコマンド>"
+            fix: テスト基盤自体が動くことを示す最小テストを 1 つ通す
+        outputs:
+          - path: "{feature}/readiness.md"
+            approval: required
+
+  - name: spec
+    title: 仕様化
+    knowledge:
+      sequence:
+        - knowledge/spec/overview.md
+    # 成果物の有無やフラグで「どう進めるか」が変わる場合に宣言する（任意）
+    mode_decision:
+      variable: requirements_mode
+      default: elicit
+      rules:
+        - when_flag: requirements_provided # refresh-mode --set-flag requirements_provided で立てる
+          value: provided
+    rules:
+      - next: impl
+    steps:
+      - name: requirements
+        title: 要求の整理
+        owner: main
+        knowledge:
+          sequence:
+            - knowledge/spec/requirements.md
+        outputs:
+          - path: "{feature}/requirements.md"
+            approval: required
+            approval_optional_when: # 要求が最初から揃っている場合は承認検証のみ省略（実在検証は維持）
+              variable: requirements_mode
+              equals: provided
+      - name: gap-analysis
+        title: 現状とのギャップ分析
+        owner: main
+        knowledge:
+          sequence:
+            - knowledge/spec/gap-analysis.md
+        outputs:
+          - path: "{feature}/gap-analysis.md"
+            approval: required
+      - name: plan
+        title: 実装計画
+        owner: main
+        knowledge:
+          sequence:
+            - knowledge/spec/plan.md
+        outputs:
+          - path: "{feature}/plan.md"
+            approval: required
+
+  - name: impl
+    title: 実装
+    knowledge:
+      sequence:
+        - knowledge/impl/overview.md
+    rules:
+      - next: COMPLETE
+    steps:
+      - name: contract
+        title: 作業契約（sprint contract）
+        owner: main
+        knowledge:
+          sequence:
+            - knowledge/impl/contract.md
+        outputs:
+          - path: "{feature}/contract.md"
+            approval: required
+      - name: implement
+        title: 実装
+        owner: sub
+        delegate: implementer
+        knowledge:
+          sequence:
+            - knowledge/impl/implement.md
+        verify: # 完了の根拠はハーネスが実行した結果。静的検査 → テストの順（下位が落ちたら上位は実行しない）
+          - name: static-check
+            level: static
+            run: "<lint・型検査コマンド>"
+            fix: 指摘されたファイル・行を直す。lint を黙らせるだけの変更はしない
+          - name: unit-tests
+            level: behavior
+            run: "<テストコマンド>"
+            fix: 失敗したテスト名と期待値・実測値を読み、実装を直す（テストを弱めて通さない）
+        outputs:
+          - path: "{feature}/implementation-notes.md"
+            approval: none
+      - name: review
+        title: 独立レビューと修正
+        owner: main
+        checker: reviewer # 作った人とは別の checker が確かめる。complete には checker の pass 判定（review コマンド）が必須
+        loop_limit:
+          counter: review_fix # レビュー → 修正 → 再レビューの反復上限（loop-incr でカウント）
+          default_max: 3
+        knowledge:
+          sequence:
+            - knowledge/impl/review.md
+        outputs:
+          - path: "{feature}/review.md"
+            approval: none
+      - name: verify
+        title: 全体検証
+        owner: main
+        knowledge:
+          sequence:
+            - knowledge/impl/verify.md
+        verify:
+          - name: end-to-end
+            level: system
+            run: "<全体フロー（E2E）の検証コマンド>"
+            fix: 部品単体ではなくつないだ状態の不具合（インターフェース不一致・設定・外部依存）を疑い、実際に動かして原因を特定する
+        outputs:
+          - path: "{feature}/verify.md"
+            approval: required

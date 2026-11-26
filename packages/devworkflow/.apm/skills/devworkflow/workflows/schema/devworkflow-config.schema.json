@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "devworkflow.config.yaml",
+  "description": "プロジェクトルートに置く任意の設定。ワークフロー配置先・spec 出力ルートを指定する。スクリプトは cwd から上位へ遡って最初の config を自動探索する。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflowsDir": { "type": "string", "minLength": 1, "description": "ワークフロー群の配置先（config のあるディレクトリ相対）。内蔵 workflows/ 以外に置く場合に指定" },
+    "specRoot": { "type": "string", "minLength": 1, "description": "成果物・状態ファイルのルート既定（config のあるディレクトリ相対）。既定 specs" },
+    "lint": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "知識 md の肥大化チェック（validate-workflow の警告しきい値）",
+      "properties": {
+        "maxKnowledgeLines": { "type": "integer", "minimum": 10, "description": "1 ファイルの最大行数。既定 150" },
+        "maxContextLines": { "type": "integer", "minimum": 50, "description": "1 ステップ着手時に読む知識の合計行数の上限。既定 400" }
+      }
+    }
+  }
+}
