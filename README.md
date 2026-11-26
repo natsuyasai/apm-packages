@@ -23,6 +23,8 @@ devworkflow は Node.js 18 以上が必要です。インストール後に一�
 npm install --prefix .claude/skills/devworkflow
 ```
 
+上のパスは `-t claude` の場合です。他のターゲットでは配置先が変わります（例: `.agents/skills/devworkflow`）。`claude` 以外は未検証です。
+
 ## 注意（devworkflow）
 
 - 配置先の `.claude/skills/devworkflow/` は APM の出力です。再インストールで上書きされる可能性があるため、直接編集せず、本リポジトリ側を直します。
