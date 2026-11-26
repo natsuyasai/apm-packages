@@ -11,7 +11,7 @@
 
 ## インストール
 
-利用先プロジェクトのルートで実行します（`-t` は使うツールに合わせます）。
+利用先プロジェクトのルートで実行します（devworkflow は `claude` ターゲット専用です）。
 
 ```powershell
 apm install C:\Users\fuku\Desktop\apm-packages\packages\devworkflow -t claude
@@ -23,13 +23,20 @@ devworkflow は Node.js 18 以上が必要です。インストール後に一�
 npm install --prefix .claude/skills/devworkflow
 ```
 
-上のパスは `-t claude` の場合です。他のターゲットでは配置先が変わります（例: `.agents/skills/devworkflow`）。`claude` 以外は未検証です。
 
 ## 注意（devworkflow）
 
 - 配置先の `.claude/skills/devworkflow/` は APM の出力です。再インストールで上書きされる可能性があるため、直接編集せず、本リポジトリ側を直します。
 - 自分のワークフローはスキルの外に置きます。プロジェクトルートに `devworkflow.config.yaml` を作り、`workflowsDir` を指定します。
-- 委譲直前の gate-check フック（PreToolUse）は本パッケージに含みません。使う場合はスキルの README の「フックの登録」に従います。
+
+## devworkflow のフック
+
+インストールすると、サブエージェント委譲の直前に gate-check を実行する PreToolUse フック（matcher: `Agent|Task`）が `.claude/settings.json` に登録されます。スキル内の README にある手動の「フックの登録」は不要です（両方登録すると二重に実行されます）。
+
+- 実行中のワークフロー（状態ファイル）が無ければ何もブロックしません。
+- ブロックが効くのは `npm install` を済ませた後です。依存が無い場合は警告のみで素通りします。
+- フックはプロジェクト内の `.claude/skills/devworkflow/` を参照します。`-g`（ユーザー全体）インストールには対応していません。
+- 利用先の `apm.yml` に `executables:` ブロックがある場合は、`apm approve` で承認するまで登録されません（APM のドキュメントによる。未検証）。
 
 ## パッケージの追加
 
