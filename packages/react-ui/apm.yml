@@ -1,0 +1,13 @@
+name: react-ui
+version: 1.0.0
+description: React + SCSS のアプリ UI 向けに、コンポーネント作成・Storybook 駆動開発・デザイン原則を定めるスキル集
+author: natsuyasai
+# user-invocable / argument-hint などの Claude Code のスキル形式を前提にするため claude に限定
+targets:
+  - claude
+
+dependencies:
+  apm: []
+  mcp: []
+includes: auto
+scripts: {}
