@@ -65,5 +65,5 @@ npm install --prefix .claude/skills/devworkflow
 ## パッケージの追加
 
 1. `packages/<名前>/` で `apm init -y --name <名前>` を実行します。
-2. `packages/<名前>/.apm/skills/<名前>/SKILL.md` などに中身を置きます。
+2. `packages/<名前>/.apm/skills/<スキル名>/SKILL.md` などに中身を置きます。
 3. 一時フォルダに `apm install` して動作を確認します。
