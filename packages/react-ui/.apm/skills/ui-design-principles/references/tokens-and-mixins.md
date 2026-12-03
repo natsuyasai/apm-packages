@@ -38,7 +38,7 @@ $focus-ring-offset: 0.125rem;
 
 ## `_mixins.scss`
 
-`--color-accent` はプロジェクトの配色トークン名に置き換える。タッチ端末の判定は、ここではルート要素の `data-platform` 属性を使う。属性を持たないアプリでは `@media (pointer: coarse)` に置き換える。
+`--color-accent` はプロジェクトの配色トークン名に置き換える。タッチ端末の判定は `@media (pointer: coarse)` を使う。アプリ側でルート要素にプラットフォーム属性を付けて判定する場合は、CSS Modules なら `:global([data-platform="android"]) &` のようなセレクタに置き換える。
 
 ```scss
 @use "tokens" as t;
@@ -57,9 +57,8 @@ $focus-ring-offset: 0.125rem;
 }
 
 // タッチ端末のみ当たり判定を 44px 以上にする。固定高さのバーの中では使わない
-// :global は CSS Modules 内でのみ有効
 @mixin touch-tap-target($min: t.$tap-target-min) {
-  :global([data-platform="android"]) & {
+  @media (pointer: coarse) {
     min-height: $min;
     min-width: $min;
   }
@@ -67,7 +66,7 @@ $focus-ring-offset: 0.125rem;
 
 // 隣り合うボタン列の間隔をタッチ端末で 8px 以上にする
 @mixin touch-button-gap($gap: t.$space-2) {
-  :global([data-platform="android"]) & {
+  @media (pointer: coarse) {
     gap: $gap;
   }
 }
