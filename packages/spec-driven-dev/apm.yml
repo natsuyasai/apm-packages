@@ -1,0 +1,13 @@
+name: spec-driven-dev
+version: 1.0.0
+description: EARS 要求仕様と Gherkin 仕様を起点に、要求明確化からサブエージェント委譲の実装・テスト・PR 作成まで進める開発フローのスキル集
+author: natsuyasai
+# AskUserQuestion / Agent / SendUserFile などの Claude Code の機能を前提にするため claude に限定
+targets:
+  - claude
+
+dependencies:
+  apm: []
+  mcp: []
+includes: auto
+scripts: {}
