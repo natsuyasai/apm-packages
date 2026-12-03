@@ -1,0 +1,13 @@
+name: session-handoff
+version: 1.0.0
+description: 次のセッションで作業を再開するための引き継ぎファイルを生成するスキル
+author: natsuyasai
+# 出力先とメモリの場所が Claude Code 前提のため claude に限定
+targets:
+  - claude
+
+dependencies:
+  apm: []
+  mcp: []
+includes: auto
+scripts: {}
